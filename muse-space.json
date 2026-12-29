@@ -1,1 +1,17 @@
-{"category":"健康","cover":"screenshots/01.png","name":"护士排班表","requiredApps":[],"sources":[],"spec":"1","summary":"iOS 原生质感的护士排班日历，今天、本周、月历、统计一屏看清","tags":["排班","护士","月历","夜班"],"version":"1.0.0"}
+{
+  "category": "健康",
+  "cover": "screenshots/01.png",
+  "name": "医护排班表",
+  "requiredApps": [],
+  "sources": [],
+  "spec": "1",
+  "summary": "iOS 原生质感的医护排班日历，医生护士都能用，今天、本周、月历、统计一屏看清",
+  "tags": [
+    "排班",
+    "护士",
+    "医生",
+    "月历",
+    "夜班"
+  ],
+  "version": "1.0.0"
+}

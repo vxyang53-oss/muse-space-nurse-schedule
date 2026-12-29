@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>护士排班表</title>
+<title>医护排班表</title>
 <style>
   :root{--bg:#f2f2f7;--card:#fff;--text:#1c1c1e;--muted:#8e8e93;--blue:#5b7fa6;--green:#e6f4ea;--green-t:#2e7d4f;--orange:#fdf0e2;--orange-t:#b26a1b;--line:#e5e5ea}
   *{box-sizing:border-box;margin:0}
@@ -30,7 +30,14 @@
 </head>
 <body>
   <section class="card">
-    <div class="muted" id="today-date"></div>
+    <label class="muted">职业
+      <select id="profession">
+        <option value="nurse">护士</option>
+        <option value="doctor">医生</option>
+        <option value="other">其他轮班</option>
+      </select>
+    </label>
+    <div class="muted" id="today-date" style="margin-top:14px"></div>
     <div class="today-shift" id="today-shift"></div>
     <div class="muted" id="today-time"></div>
   </section>
@@ -49,18 +56,37 @@
     <p class="muted" id="next-shift" style="margin-top:12px"></p>
   </section>
 <script>
-// 班次定义：代码 -> 名称、上下班时间、工时、类别。按自己医院改。
-const SHIFTS = {
-  "白": {name:"白班", time:"08:00 – 17:00", hours:8},
-  "中": {name:"中班", time:"13:30 – 20:00", hours:6.5},
-  "夜": {name:"夜班", time:"23:30 – 08:00", hours:8, night:true},
-  "休": {name:"休息", time:"今日休息", hours:0, rest:true},
+// 职业预设：不同职业班次不一样，先选职业，再按自己科室改时间和代码。
+const PRESETS = {
+  nurse: {
+    "白": {name:"白班", time:"08:00 – 17:00", hours:8},
+    "中": {name:"中班", time:"13:30 – 20:00", hours:6.5},
+    "夜": {name:"夜班", time:"23:30 – 08:00", hours:8, night:true},
+    "休": {name:"休息", time:"今日休息", hours:0, rest:true},
+  },
+  doctor: {
+    "门": {name:"门诊", time:"08:00 – 17:00", hours:8},
+    "房": {name:"病房", time:"08:00 – 17:00", hours:8},
+    "术": {name:"手术", time:"08:00 – 17:00", hours:8},
+    "值": {name:"值班", time:"17:30 – 次日08:00", hours:14.5, night:true},
+    "急": {name:"急诊", time:"08:00 – 20:00", hours:12},
+    "休": {name:"休息", time:"今日休息", hours:0, rest:true},
+  },
+  other: {
+    "早": {name:"早班", time:"07:00 – 15:00", hours:8},
+    "中": {name:"中班", time:"15:00 – 23:00", hours:8},
+    "夜": {name:"夜班", time:"23:00 – 次日07:00", hours:8, night:true},
+    "休": {name:"休息", time:"今日休息", hours:0, rest:true},
+  },
 };
+let profession = localStorage.getItem("nurse-schedule-profession") || "nurse";
+let SHIFTS = PRESETS[profession];
 // 示例数据：录入真实排班后清掉。格式 { "2026-01-05": "白" }
 let data = JSON.parse(localStorage.getItem("nurse-schedule") || "null");
 if (!data) {
   data = {};
-  const pattern = ["白","白","中","夜","休","休","白"];
+  const codes = Object.keys(SHIFTS);
+  const pattern = [codes[0],codes[0],codes[1],codes[codes.length-2],"休","休",codes[0]];
   const now = new Date();
   for (let i = -20; i < 45; i++) {
     const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
@@ -74,9 +100,10 @@ function cls(code){const s=SHIFTS[code];return s?(s.rest?"rest":s.night?"night":
 function save(){localStorage.setItem("nurse-schedule", JSON.stringify(data))}
 function render(){
   const now = new Date(), today = key(now), code = data[today];
+  $("profession").value = profession;
   $("today-date").textContent = now.getFullYear()+"年"+(now.getMonth()+1)+"月"+now.getDate()+"日 星期"+"日一二三四五六"[now.getDay()];
-  $("today-shift").textContent = code ? SHIFTS[code].name : "未排班";
-  $("today-time").textContent = code ? SHIFTS[code].time : "把排班表发给 Muse 录入";
+  $("today-shift").textContent = code && SHIFTS[code] ? SHIFTS[code].name : "未排班";
+  $("today-time").textContent = code && SHIFTS[code] ? SHIFTS[code].time : "把排班表发给 Muse 录入";
   const monday = new Date(now); monday.setDate(now.getDate() - ((now.getDay()+6)%7));
   $("week").innerHTML = Array.from({length:7},(_,i)=>{
     const d=new Date(monday); d.setDate(monday.getDate()+i); const c=data[key(d)]||"";
@@ -98,7 +125,7 @@ function render(){
     .map(([v,l])=>`<div><b>${v}</b><span class="muted">${l}</span></div>`).join("");
   let next=null;
   for(let i=1;i<90;i++){const d=new Date(now);d.setDate(now.getDate()+i);const c=data[key(d)];
-    if(c && !SHIFTS[c].rest){next={d,c,i};break}}
+    if(c && SHIFTS[c] && !SHIFTS[c].rest){next={d,c,i};break}}
   $("next-shift").textContent = next
     ? `下一次上班：${next.d.getMonth()+1}月${next.d.getDate()}日 ${SHIFTS[next.c].name}，还有 ${next.i} 天`
     : "下一次上班：未录入";
@@ -110,6 +137,11 @@ function render(){
     $("pick").onchange=e=>{data[date]=e.target.value;save();render()};
   });
 }
+$("profession").onchange=e=>{
+  profession=e.target.value; SHIFTS=PRESETS[profession];
+  localStorage.setItem("nurse-schedule-profession",profession);
+  render();
+};
 $("prev").onclick=()=>{view.setMonth(view.getMonth()-1);render()};
 $("next").onclick=()=>{view.setMonth(view.getMonth()+1);render()};
 render();
