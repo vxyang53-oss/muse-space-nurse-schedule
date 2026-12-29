@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>护士排班表</title>
+<style>
+  :root{--bg:#f2f2f7;--card:#fff;--text:#1c1c1e;--muted:#8e8e93;--blue:#5b7fa6;--green:#e6f4ea;--green-t:#2e7d4f;--orange:#fdf0e2;--orange-t:#b26a1b;--line:#e5e5ea}
+  *{box-sizing:border-box;margin:0}
+  body{font-family:-apple-system,"PingFang SC",sans-serif;background:var(--bg);color:var(--text);padding:16px;max-width:480px;margin:auto}
+  .card{background:var(--card);border-radius:20px;padding:20px;margin-bottom:14px}
+  .muted{color:var(--muted);font-size:14px}
+  .today-shift{font-size:44px;font-weight:700;margin:6px 0}
+  .week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center}
+  .week div{padding:10px 0;border-radius:12px;background:#f7f7fa;font-size:13px}
+  .week .on{outline:2px solid var(--blue)}
+  .rest{background:var(--green)!important;color:var(--green-t)}
+  .night{background:var(--orange)!important;color:var(--orange-t)}
+  .cal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+  .cal-head button{border:0;background:#eef2f7;color:var(--blue);border-radius:10px;padding:6px 14px;font-size:16px}
+  .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center}
+  .cal .dow{color:var(--muted);font-size:12px;padding:4px 0}
+  .cal .day{padding:8px 0;border-radius:12px;background:#f7f7fa;font-size:13px;cursor:pointer;min-height:52px}
+  .cal .day b{display:block;font-size:14px}
+  .cal .on{outline:2px solid var(--blue)}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center}
+  .stats b{font-size:22px;display:block}
+  select{font-size:16px;padding:8px;border-radius:10px;border:1px solid var(--line)}
+</style>
+</head>
+<body>
+  <section class="card">
+    <div class="muted" id="today-date"></div>
+    <div class="today-shift" id="today-shift"></div>
+    <div class="muted" id="today-time"></div>
+  </section>
+  <section class="card"><div class="week" id="week"></div></section>
+  <section class="card">
+    <div class="cal-head">
+      <button id="prev" aria-label="上个月">‹</button>
+      <strong id="cal-title"></strong>
+      <button id="next" aria-label="下个月">›</button>
+    </div>
+    <div class="cal" id="cal"></div>
+    <div id="detail" style="margin-top:14px"></div>
+  </section>
+  <section class="card">
+    <div class="stats" id="stats"></div>
+    <p class="muted" id="next-shift" style="margin-top:12px"></p>
+  </section>
+<script>
+// 班次定义：代码 -> 名称、上下班时间、工时、类别。按自己医院改。
+const SHIFTS = {
+  "白": {name:"白班", time:"08:00 – 17:00", hours:8},
+  "中": {name:"中班", time:"13:30 – 20:00", hours:6.5},
+  "夜": {name:"夜班", time:"23:30 – 08:00", hours:8, night:true},
+  "休": {name:"休息", time:"今日休息", hours:0, rest:true},
+};
+// 示例数据：录入真实排班后清掉。格式 { "2026-01-05": "白" }
+let data = JSON.parse(localStorage.getItem("nurse-schedule") || "null");
+if (!data) {
+  data = {};
+  const pattern = ["白","白","中","夜","休","休","白"];
+  const now = new Date();
+  for (let i = -20; i < 45; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
+    data[key(d)] = pattern[(i + 70) % pattern.length];
+  }
+}
+let view = new Date(); view.setDate(1);
+const $ = id => document.getElementById(id);
+function key(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function cls(code){const s=SHIFTS[code];return s?(s.rest?"rest":s.night?"night":""):""}
+function save(){localStorage.setItem("nurse-schedule", JSON.stringify(data))}
+function render(){
+  const now = new Date(), today = key(now), code = data[today];
+  $("today-date").textContent = now.getFullYear()+"年"+(now.getMonth()+1)+"月"+now.getDate()+"日 星期"+"日一二三四五六"[now.getDay()];
+  $("today-shift").textContent = code ? SHIFTS[code].name : "未排班";
+  $("today-time").textContent = code ? SHIFTS[code].time : "把排班表发给 Muse 录入";
+  const monday = new Date(now); monday.setDate(now.getDate() - ((now.getDay()+6)%7));
+  $("week").innerHTML = Array.from({length:7},(_,i)=>{
+    const d=new Date(monday); d.setDate(monday.getDate()+i); const c=data[key(d)]||"";
+    return `<div class="${cls(c)} ${key(d)===today?"on":""}">${"一二三四五六日"[i]}<br><b>${d.getDate()}</b><br>${c}</div>`;
+  }).join("");
+  const y=view.getFullYear(), m=view.getMonth();
+  $("cal-title").textContent = y+"年"+(m+1)+"月";
+  const first=(new Date(y,m,1).getDay()+6)%7, days=new Date(y,m+1,0).getDate();
+  let html = "一二三四五六日".split("").map(d=>`<div class="dow">${d}</div>`).join("");
+  html += "<div></div>".repeat(first);
+  let work=0, rest=0, night=0, hours=0;
+  for(let d=1; d<=days; d++){
+    const date=new Date(y,m,d), c=data[key(date)]||"", s=SHIFTS[c];
+    if(s){ if(s.rest)rest++; else {work++; hours+=s.hours; if(s.night)night++;} }
+    html += `<div class="day ${cls(c)} ${key(date)===today?"on":""}" data-date="${key(date)}"><b>${d}</b>${c}</div>`;
+  }
+  $("cal").innerHTML = html;
+  $("stats").innerHTML = [[work,"上班天"],[rest,"休息天"],[night,"夜班次"],[hours,"累计工时"]]
+    .map(([v,l])=>`<div><b>${v}</b><span class="muted">${l}</span></div>`).join("");
+  let next=null;
+  for(let i=1;i<90;i++){const d=new Date(now);d.setDate(now.getDate()+i);const c=data[key(d)];
+    if(c && !SHIFTS[c].rest){next={d,c,i};break}}
+  $("next-shift").textContent = next
+    ? `下一次上班：${next.d.getMonth()+1}月${next.d.getDate()}日 ${SHIFTS[next.c].name}，还有 ${next.i} 天`
+    : "下一次上班：未录入";
+  document.querySelectorAll(".day").forEach(el=>el.onclick=()=>{
+    const date=el.dataset.date;
+    $("detail").innerHTML = `<span class="muted">${date}</span>
+      <select id="pick">${Object.keys(SHIFTS).map(c=>
+        `<option ${data[date]===c?"selected":""}>${c}</option>`).join("")}</select>`;
+    $("pick").onchange=e=>{data[date]=e.target.value;save();render()};
+  });
+}
+$("prev").onclick=()=>{view.setMonth(view.getMonth()-1);render()};
+$("next").onclick=()=>{view.setMonth(view.getMonth()+1);render()};
+render();
+</script>
+</body>
+</html>
